@@ -73,10 +73,33 @@ export function normalizeBaseUrl(raw: string): UrlCheck {
   return { ok: true, url: `${url.origin}${path}` };
 }
 
+// True for an address on this machine: the only kind that may use plain http,
+// and the only kind that may go without a key.
+export function isLoopbackUrl(baseUrl: string): boolean {
+  try {
+    return LOOPBACK.has(new URL(baseUrl).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+export type KeyCheck = { ok: true } | { ok: false; reason: string };
+
+// A provider elsewhere always needs a key. One running on this machine may go
+// without: a local Ollama ignores the key, and asking for an invented one only
+// teaches people to type something meaningless into a secret field.
+export function checkKeyForAddress(baseUrl: string, apiKey: string): KeyCheck {
+  const key = apiKey.trim();
+  if (key.length >= 8) return { ok: true };
+  if (!key && isLoopbackUrl(baseUrl)) return { ok: true };
+  return { ok: false, reason: key ? 'That key is too short to be real.' : 'Paste the key. Only a provider running on this computer can go without one.' };
+}
+
 // Shown in place of the key so somebody can tell which key is configured
 // without the value ever leaving the server.
 export function maskKey(key: string): string {
   const clean = key.trim();
+  if (!clean) return 'No key';
   if (clean.length <= 8) return '••••';
   return `${clean.slice(0, 4)}••••${clean.slice(-4)}`;
 }

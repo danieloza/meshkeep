@@ -25,6 +25,9 @@ let adresDostawcy = '';
 let adresDrugiego = '';
 // Klucze, ktore falszywy dostawca odrzuca (401), na kazdym adresie.
 const odrzucaneKlucze = new Set<string>();
+// Naglowek Authorization kazdego zadania, w kolejnosci: tak test widzi, ze
+// polaczenie bez klucza nie wysyla ani klucza, ani pustego "Bearer ".
+const autoryzacje: Array<string | undefined> = [];
 
 function zdarzenieSse(dane: unknown) {
   return `data: ${JSON.stringify(dane)}\n\n`;
@@ -39,6 +42,7 @@ const MODELE: Record<string, Array<{ id: string }>> = {
 
 function postawDostawce(): Promise<void> {
   dostawca = createServer((zadanie, odpowiedz) => {
+    autoryzacje.push(zadanie.headers.authorization);
     const klucz = (zadanie.headers.authorization ?? '').replace(/^Bearer /, '');
     if (odrzucaneKlucze.has(klucz)) {
       odpowiedz.writeHead(401, { 'Content-Type': 'application/json' });
@@ -487,5 +491,32 @@ describe('polaczenia z dostawcami', () => {
   it('usuniete polaczenie znika z czatu', async () => {
     expect((await usun(TOKENY.obcy, pierwsze)).status).toBe(200);
     expect((await modeleCzatu(TOKENY.obcy)).map((m) => m.connectionLabel)).toEqual(['Drugie']);
+  });
+});
+
+// Ollama na tym samym komputerze nie potrzebuje klucza. Falszywy dostawca
+// stoi na 127.0.0.1, wiec udaje ja dokladnie tak, jak worker ja widzi.
+describe('polaczenie bez klucza na tym komputerze', () => {
+  const naglowki = (token: string) => ({ ...ORIGIN, ...jako(token), 'Content-Type': 'application/json' });
+
+  it('przyjmuje adres petli zwrotnej bez klucza i nie wysyla naglowka Authorization', async () => {
+    autoryzacje.length = 0;
+    const zapis = await zapytaj('/api/providers', { method: 'POST', headers: naglowki(TOKENY.edytor), body: JSON.stringify({ label: 'Lokalny', baseUrl: adresDostawcy, apiKey: '' } satisfies AddConnectionRequest) });
+    expect(zapis.status, zapis.tekst).toBe(201);
+    const { connection } = connectionResponse.parse(zapis.dane);
+    expect(connection.keyPreview).toBe('No key');
+    expect(connection.models.map((model) => model.id)).toContain('falszywy-model');
+
+    const { odp, tekst } = await czat(TOKENY.edytor, 'Czesc bez klucza', [], { connectionId: connection.id });
+    expect(odp.status, odp.tekst).toBe(200);
+    expect(tekst).toBe('Hello **world**');
+    // Lista modeli przy zapisie i jedna wiadomosc: zadne z nich nie niesie klucza.
+    expect(autoryzacje).toEqual([undefined, undefined]);
+  });
+
+  it('odmawia bez klucza adresowi spoza tego komputera, zanim cokolwiek wysle', async () => {
+    const odp = await zapytaj('/api/providers', { method: 'POST', headers: naglowki(TOKENY.edytor), body: JSON.stringify({ label: 'Chmura', baseUrl: 'https://ollama.com/v1', apiKey: '' } satisfies AddConnectionRequest) });
+    expect(odp.status, odp.tekst).toBe(400);
+    expect(odp.tekst).toContain('Only a provider running on this computer can go without one');
   });
 });

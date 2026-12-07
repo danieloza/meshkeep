@@ -81,11 +81,13 @@ export type ProviderConnections = z.infer<typeof providerConnections>;
 const label = z.string().trim().min(1).max(60);
 const apiKey = z.string().trim().min(8).max(400);
 
-// POST /api/providers
+// POST /api/providers. The key may be empty only for a provider on the
+// server's own machine (a local Ollama); the server enforces that, because it
+// depends on the normalized address.
 export const addConnectionRequest = z.object({
   label,
   baseUrl: z.string().trim().min(1).max(400),
-  apiKey,
+  apiKey: z.string().trim().max(400).refine((value) => value === '' || value.length >= 8, 'A key has at least 8 characters.'),
   scope: connectionScope.default('mine'),
 });
 export type AddConnectionRequest = z.input<typeof addConnectionRequest>;

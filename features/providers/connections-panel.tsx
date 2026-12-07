@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { ORIGIN_LABEL } from '@/features/providers/effective-provider';
 import { api } from '@/lib/api-client';
 import type { ConnectionScope, ProviderConnection, ProviderConnections } from '@/lib/contracts/providers';
+import { isLoopbackUrl } from '@/lib/provider';
 import { isProviderPresetId, PROVIDER_PRESET_IDS, PROVIDER_PRESETS, type ProviderPresetId, recognizeKey } from '@/lib/provider-presets';
 import { cn } from '@/lib/utils';
 import { chatModelCount, statusLine, statusTone, summarize, type Tone } from './connections';
@@ -226,12 +227,16 @@ function AddConnection({ canSetTeam, onAdded, onCancel, onNotice }: { canSetTeam
   // A key that plainly belongs to one vendor but is about to go to another.
   const mismatch = recognized.kind === 'recognized' && provider !== '' && recognized.preset.id !== provider ? recognized.preset : null;
   const busy = step === 1;
-  const reached = (index: number) => (index === 0 ? provider !== '' && apiKey.trim().length >= 8 : step === 4);
+  // A provider on this computer (a local Ollama) may go without a key; the
+  // server applies the same rule to the address it normalizes.
+  const keyOptional = isLoopbackUrl(baseUrl.trim());
+  const keyReady = apiKey.trim().length >= 8 || (keyOptional && !apiKey.trim());
+  const reached = (index: number) => (index === 0 ? provider !== '' && keyReady : step === 4);
 
   return <div className="space-y-3 rounded-xl border border-line bg-surface-raised p-3">
-    <label className="block text-[11px] font-medium" htmlFor="connection-key">API key
+    <label className="block text-[11px] font-medium" htmlFor="connection-key">API key{keyOptional && <span className="font-normal text-ink-muted"> (optional on this computer)</span>}
       {/* type=password so a shoulder or a screen share does not reveal it. */}
-      <input aria-describedby="connection-key-status" autoComplete="off" className={cn(field, 'mt-1 font-mono')} id="connection-key" maxLength={400} onChange={(event) => changeKey(event.target.value)} placeholder="Paste the key from your provider" spellCheck={false} type="password" value={apiKey} />
+      <input aria-describedby="connection-key-status" autoComplete="off" className={cn(field, 'mt-1 font-mono')} id="connection-key" maxLength={400} onChange={(event) => changeKey(event.target.value)} placeholder={keyOptional ? 'Not needed for a model on this computer' : 'Paste the key from your provider'} spellCheck={false} type="password" value={apiKey} />
     </label>
     {/* Read out as the key is pasted; it never repeats the key itself. */}
     <div aria-live="polite" className="text-[11px] leading-4" id="connection-key-status">
@@ -275,7 +280,7 @@ function AddConnection({ canSetTeam, onAdded, onCancel, onNotice }: { canSetTeam
 
     {error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-[11px] text-danger-text" role="alert">{error}</p>}
     <div className="flex gap-2">
-      <Button className="bg-brand text-brand-ink hover:bg-brand-hover" disabled={busy || !label.trim() || !baseUrl.trim() || apiKey.trim().length < 8} onClick={() => void save()} size="sm">
+      <Button className="bg-brand text-brand-ink hover:bg-brand-hover" disabled={busy || !label.trim() || !baseUrl.trim() || !keyReady} onClick={() => void save()} size="sm">
         {busy ? 'Checking…' : 'Check and save'}
       </Button>
       {onCancel && <Button disabled={busy} onClick={onCancel} size="sm" variant="ghost"><X />Close</Button>}
@@ -324,7 +329,7 @@ export function ConnectionsPanel({ onNotice, onChanged }: { onNotice: (text: str
           ? <>Without a choice in the chat, messages go to <b>{data.effective.label}</b> using {ORIGIN_LABEL[data.effective.origin]}.</>
           : 'No connection yet, so the chat cannot reach a model.'}
       </span>
-      <Hint text="Paste a key and the form recognizes OpenAI, Anthropic, Google Gemini, OpenRouter, Groq and xAI by its prefix. DeepSeek, Kimi and Mistral are in the list, and Other takes any service that speaks the OpenAI format. Your own connections are yours alone; the owner can add connections for the whole team. Keys are stored encrypted on the server, never sent to the browser and never included in a backup." />
+      <Hint text="Paste a key and the form recognizes OpenAI, Anthropic, Google Gemini, OpenRouter, Groq and xAI by its prefix. DeepSeek, Kimi, Mistral and Ollama on this computer are in the list, and Other takes any service that speaks the OpenAI format. A model running on this computer needs no key. Your own connections are yours alone; the owner can add connections for the whole team. Keys are stored encrypted on the server, never sent to the browser and never included in a backup." />
     </p>
 
     {!empty && <dl className="grid grid-cols-3 gap-2">

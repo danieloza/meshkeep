@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeBaseUrl } from '@/lib/provider';
+import { checkKeyForAddress, isLoopbackUrl, normalizeBaseUrl } from '@/lib/provider';
 import { isProviderPresetId, PROVIDER_PRESET_IDS, PROVIDER_PRESETS, recognizeKey } from '@/lib/provider-presets';
 
 // Short, obviously fake keys: real-looking ones would trip the secret scanner.
@@ -50,14 +50,20 @@ describe('recognizeKey', () => {
 });
 
 describe('PROVIDER_PRESETS', () => {
-  it('has a valid https address for every preset, as the server will check it', () => {
+  it('has a valid address for every preset, as the server will check it: https, or plain http only on this machine', () => {
     for (const id of PROVIDER_PRESET_IDS) {
       const preset = PROVIDER_PRESETS[id];
       expect(preset.id).toBe(id);
       const url = normalizeBaseUrl(preset.baseUrl);
       expect(url.ok, preset.label).toBe(true);
-      expect(url.ok && url.url.startsWith('https://')).toBe(true);
+      expect(url.ok && (url.url.startsWith('https://') || isLoopbackUrl(url.url)), preset.label).toBe(true);
     }
+  });
+
+  it('offers Ollama on this computer, the only preset that needs no key', () => {
+    const keyless = PROVIDER_PRESET_IDS.filter((id) => checkKeyForAddress(PROVIDER_PRESETS[id].baseUrl, '').ok);
+    expect(keyless).toEqual(['ollama']);
+    expect(PROVIDER_PRESETS.ollama.note).toMatch(/hosted MeshKeep cannot reach it/);
   });
 
   it('tells preset ids from anything else', () => {
