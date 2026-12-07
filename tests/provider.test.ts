@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { maskKey, normalizeBaseUrl, readModelList } from '@/lib/provider';
+import { checkKeyForAddress, isLoopbackUrl, maskKey, normalizeBaseUrl, readModelList } from '@/lib/provider';
 
 describe('provider base URL rules', () => {
   it('accepts an ordinary provider endpoint', () => {
@@ -62,6 +62,46 @@ describe('key masking', () => {
 
   it('reveals nothing at all from a short key', () => {
     expect(maskKey('sk-123')).toBe('••••');
+  });
+});
+
+describe('a key is required everywhere except on this machine', () => {
+  const realKey = 'r'.repeat(24);
+
+  it('knows the loopback addresses and nothing else', () => {
+    for (const url of ['http://localhost:11434/v1', 'http://127.0.0.1:11434/v1', 'http://[::1]:11434/v1', 'https://LOCALHOST/v1']) {
+      expect(isLoopbackUrl(url), url).toBe(true);
+    }
+    for (const url of ['https://ollama.com/v1', 'https://localhost.example.com/v1', 'http://127.0.0.2:11434', 'not a url']) {
+      expect(isLoopbackUrl(url), url).toBe(false);
+    }
+  });
+
+  it('lets a provider on this machine go without a key', () => {
+    expect(checkKeyForAddress('http://localhost:11434/v1', '')).toEqual({ ok: true });
+    expect(checkKeyForAddress('http://127.0.0.1:11434/v1', '   ')).toEqual({ ok: true });
+  });
+
+  it('asks for a key everywhere else, Ollama cloud included', () => {
+    for (const url of ['https://ollama.com/v1', 'https://api.openai.com/v1']) {
+      const check = checkKeyForAddress(url, '');
+      expect(check.ok, url).toBe(false);
+      expect(!check.ok && check.reason).toMatch(/Only a provider running on this computer/);
+    }
+  });
+
+  it('refuses a key too short to be real, even on this machine', () => {
+    expect(checkKeyForAddress('http://localhost:11434/v1', 'abc').ok).toBe(false);
+    expect(checkKeyForAddress('https://api.openai.com/v1', 'abc').ok).toBe(false);
+  });
+
+  it('accepts a real key anywhere', () => {
+    expect(checkKeyForAddress('https://api.openai.com/v1', realKey)).toEqual({ ok: true });
+    expect(checkKeyForAddress('http://localhost:11434/v1', realKey)).toEqual({ ok: true });
+  });
+
+  it('shows a keyless connection as having no key', () => {
+    expect(maskKey('')).toBe('No key');
   });
 });
 

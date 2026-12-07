@@ -174,7 +174,9 @@ async function providerFetch(baseUrl: string, path: string, apiKey: string, init
   // or a Headers instance, and spreading either into an object literal yields
   // nonsense instead of headers.
   const headers = new Headers(init.headers);
-  headers.set('Authorization', `Bearer ${apiKey}`);
+  // A keyless connection (only ever on this machine) sends no Authorization
+  // header rather than an empty Bearer.
+  if (apiKey) headers.set('Authorization', `Bearer ${apiKey}`);
   headers.set('Accept', 'application/json');
   return fetch(`${baseUrl}${path}`, {
     ...init,

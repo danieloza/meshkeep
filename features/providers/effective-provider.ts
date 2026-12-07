@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api-client';
 import type { EffectiveProvider, ProviderOrigin } from '@/lib/contracts/providers';
 
+// "Connection" rather than "key": a connection to a model on this computer
+// (a local Ollama) has no key at all.
 export const ORIGIN_LABEL: Record<ProviderOrigin, string> = {
-  member: 'your own key',
-  team: "the team's key",
+  member: 'your own connection',
+  team: "the team's connection",
   environment: 'a key set on the server',
 };
 

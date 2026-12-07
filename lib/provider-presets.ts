@@ -17,12 +17,14 @@
 //   DeepSeek https://api-docs.deepseek.com/
 //   Kimi https://platform.kimi.ai/docs/api/chat
 //   Mistral https://docs.mistral.ai/api/
+//   Ollama https://docs.ollama.com/api/openai-compatibility (checked 2026-12-07:
+//   a local server at localhost:11434/v1 ignores the key)
 // - Key prefixes, from the secret scanners' published rules, since most
 //   providers do not document them: gitleaks `config/gitleaks.toml` (Anthropic,
 //   OpenAI, Google API key) and trufflehog `pkg/detectors` (Anthropic, OpenAI,
 //   OpenRouter, Groq, xAI). Anthropic's own docs name `sk-ant-api…` keys.
 
-export const PROVIDER_PRESET_IDS = ['openai', 'anthropic', 'google', 'openrouter', 'groq', 'xai', 'deepseek', 'moonshot', 'mistral'] as const;
+export const PROVIDER_PRESET_IDS = ['openai', 'anthropic', 'google', 'openrouter', 'groq', 'xai', 'deepseek', 'moonshot', 'mistral', 'ollama'] as const;
 export type ProviderPresetId = (typeof PROVIDER_PRESET_IDS)[number];
 
 export type ProviderPreset = { id: ProviderPresetId; label: string; baseUrl: string; note?: string };
@@ -47,6 +49,12 @@ export const PROVIDER_PRESETS: Record<ProviderPresetId, ProviderPreset> = {
   deepseek: { id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com' },
   moonshot: { id: 'moonshot', label: 'Kimi (Moonshot)', baseUrl: 'https://api.moonshot.ai/v1' },
   mistral: { id: 'mistral', label: 'Mistral', baseUrl: 'https://api.mistral.ai/v1' },
+  ollama: {
+    id: 'ollama',
+    label: 'Ollama (this computer)',
+    baseUrl: 'http://localhost:11434/v1',
+    note: 'Ollama answers only on the computer it runs on, so this works when MeshKeep runs on that computer too; a hosted MeshKeep cannot reach it. No key is needed, and the models are the ones you pulled with ollama pull.',
+  },
 };
 
 // Checked in order, so a longer prefix wins over `sk-`. `by` is what the form

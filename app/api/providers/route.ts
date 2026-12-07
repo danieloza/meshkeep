@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { addConnectionRequest } from '@/lib/contracts/providers';
+import { checkKeyForAddress } from '@/lib/provider';
 import { requireMember } from '@/lib/server/auth';
 import { recordAudit } from '@/lib/server/audit';
 import { ApiError, assertSameOrigin, errorResponse, json, readJson } from '@/lib/server/http';
@@ -43,6 +44,10 @@ export async function POST(request: Request) {
     const scope = scopeOf(member, input.scope);
     const url = normalizeBaseUrl(input.baseUrl);
     if (!url.ok) throw new ApiError(400, url.reason);
+    // Refused before anything is sent: an address elsewhere never gets a
+    // request without a key.
+    const key = checkKeyForAddress(url.url, input.apiKey);
+    if (!key.ok) throw new ApiError(400, key.reason);
     assertProviderKeyEncryptionConfigured();
 
     // Verify before storing, so a wrong key is reported while the form is
